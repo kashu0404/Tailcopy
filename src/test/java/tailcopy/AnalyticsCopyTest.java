@@ -2,6 +2,7 @@ package tailcopy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -38,6 +39,18 @@ class AnalyticsCopyTest {
                 copy.apply(repeated);
                 assertEquals(EXPECTED, copy.rows(CUSTOMERS), "after repeating position " + repeated.position());
             }
+        }
+    }
+
+    @Test
+    void oneBigBatchGivesTheSameCopyAsOneAtATime() throws Exception {
+        List<ChangeEvent> historyTwice = new ArrayList<>(HISTORY);
+        historyTwice.addAll(HISTORY);
+        try (AnalyticsCopy copy = new AnalyticsCopy("")) {
+            List<Action> actions = copy.applyAll(historyTwice);
+            assertEquals(EXPECTED, copy.rows(CUSTOMERS));
+            assertEquals(List.of(Action.INSERT, Action.INSERT, Action.UPDATE, Action.DELETE, Action.INSERT,
+                    Action.SKIP, Action.SKIP, Action.SKIP, Action.SKIP, Action.SKIP), actions);
         }
     }
 

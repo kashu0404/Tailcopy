@@ -15,6 +15,8 @@ public class Main {
     private static final String POSTGRES_URL =
             setting("TAILCOPY_POSTGRES", "jdbc:postgresql://localhost:5433/shop?user=shop&password=shop");
 
+    private static final int CHANGES_PER_TRANSACTION = 500;
+
     public static void main(String[] args) throws Exception {
         String command = args.length == 1 ? args[0] : "";
         Files.createDirectories(COPY_FILE.toAbsolutePath().getParent());
@@ -33,7 +35,7 @@ public class Main {
 
     private static void sync() throws Exception {
         try (AnalyticsCopy copy = new AnalyticsCopy(COPY_FILE.toString())) {
-            SyncService service = new SyncService(KAFKA_ADDRESS, copy);
+            SyncService service = new SyncService(KAFKA_ADDRESS, "tailcopy", CHANGES_PER_TRANSACTION, copy, Main::print);
             Thread main = Thread.currentThread();
             // Ctrl+C runs this hook. It asks the loop to stop, then waits so DuckDB closes cleanly.
             Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -47,6 +49,11 @@ public class Main {
             System.out.println("Copying changes. Press Ctrl+C to stop.");
             service.run();
         }
+    }
+
+    private static void print(ChangeEvent event, Action action) {
+        System.out.println(action + " " + event.table() + " " + event.id()
+                + (event.after() == null ? "" : ": " + event.after()));
     }
 
     private static void show(AnalyticsCopy copy) throws SQLException {

@@ -1,5 +1,6 @@
 package tailcopy;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -39,30 +40,24 @@ public record Table(String name, List<Column> columns) {
         return "CREATE TABLE IF NOT EXISTS " + name + " (" + body + ", PRIMARY KEY (" + columns.getFirst().name() + "))";
     }
 
-    String insertSql() {
-        String values = columns.stream().map(Table::placeholder).collect(Collectors.joining(", "));
-        return "INSERT INTO " + name + " VALUES (" + values + ")";
+    /** Adds whole rows, or replaces them if their key is already there. */
+    String saveSql(int rows) {
+        String row = columns.stream().map(Table::placeholder).collect(Collectors.joining(", ", "(", ")"));
+        return "INSERT OR REPLACE INTO " + name + " VALUES " + String.join(", ", Collections.nCopies(rows, row));
     }
 
-    /** Sets every column except the key, then takes the key as the last value. */
-    String updateSql() {
-        String changes = columns.stream().skip(1)
-                .map(column -> column.name() + " = " + placeholder(column))
-                .collect(Collectors.joining(", "));
-        return "UPDATE " + name + " SET " + changes + whereKey();
+    String deleteSql(int rows) {
+        return "DELETE FROM " + name + whereKeyIn(rows);
     }
 
-    String deleteSql() {
-        return "DELETE FROM " + name + whereKey();
+    /** Which of these keys are in the copy? */
+    String existingSql(int rows) {
+        return "SELECT " + columns.getFirst().name() + " FROM " + name + whereKeyIn(rows);
     }
 
-    String existsSql() {
-        return "SELECT count(*) FROM " + name + whereKey();
-    }
-
-    private String whereKey() {
+    private String whereKeyIn(int rows) {
         Column key = columns.getFirst();
-        return " WHERE " + key.name() + " = " + placeholder(key);
+        return " WHERE " + key.name() + " IN (" + String.join(", ", Collections.nCopies(rows, placeholder(key))) + ")";
     }
 
     private static String placeholder(Column column) {

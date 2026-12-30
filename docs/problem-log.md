@@ -8,6 +8,29 @@ Problems met while building Tailcopy, and how they were fixed. Add yours at the 
 - **Why it happened:**
 - **How I fixed it:**
 
+## Milestone 4
+
+Claude hit the other two. Their speeds are from Claude's cloud machine, not the Mac.
+
+### The crash test hung for 20 minutes (Kashmala)
+
+- **What I saw:** `crashTest` printed three crashes, then nothing. Gradle still said "Executing" after 20 minutes.
+- **Why it happened:** the test made a fixed 3,000 changes. The faster Tailcopy had applied 2,678 of them by the third crash, so nothing was left for the fourth. The test waited for a change that would never come, with no time limit. Tailcopy itself was fine.
+- **How we found it:** I saved a `jstack` snapshot that Claude suggested. It shows what every thread in a Java program is doing, and here the test waiting for `CrashAfterSaving`, which was itself waiting for messages.
+- **How it was fixed:** Claude changed the test so Postgres keeps changing until the last crash, and gave every wait a time limit. It passes in the cloud. Not confirmed on the Mac yet.
+
+### Tailcopy could only save about 100 changes a second
+
+- **What we saw:** the speed test crawled. Putting 500 changes in one transaction barely helped: 137 a second became 159.
+- **Why it happened:** each change still ran several small SQL statements. DuckDB is built for a few big statements, not many small ones.
+- **How it was fixed:** `AnalyticsCopy.applyAll` now makes all the decisions in memory, then writes only the final result for each row in one big statement. The speed test then went from 107 changes a second one at a time to 5,317 in batches.
+
+### The crash test stopped testing repeats
+
+- **What we saw:** after the speed-up, the crash test still passed, but with 0 repeats. It no longer proved that repeats are skipped.
+- **Why it happened:** a repeat needs a crash after DuckDB saves a batch and before Kafka is told. That gap became so short that a random kill rarely hit it.
+- **How it was fixed:** `CrashAfterSaving` dies in that gap on purpose, and the test now fails if no repeats arrive afterwards.
+
 ## Milestone 1
 
 ### `docker: command not found` (Kashmala)

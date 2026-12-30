@@ -6,7 +6,7 @@ Tailcopy copies changes from a Postgres database to a DuckDB analytics copy as t
 Postgres -> Debezium -> Kafka -> Tailcopy (Java) -> DuckDB
 ```
 
-**Status:** milestone 3 of 5. Inserts, updates and deletes are copied, and a test proves the copy survives crashes.
+**Status:** milestone 4 of 5. Changes are copied, crashes are survived, and speed is being measured.
 
 ## Run it
 
@@ -46,7 +46,8 @@ You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (runn
 ## Tests
 
 - `./gradlew test` runs the quick tests. They don't need Docker.
-- `./gradlew crashTest` starts its own Postgres, Kafka and Debezium, makes 3,000 random changes, kills Tailcopy three times while it copies, then compares every row. It needs Docker running.
+- `./gradlew crashTest` starts its own Postgres, Kafka and Debezium, keeps changing the data at random, crashes Tailcopy four times while it copies, then compares every row. It needs Docker running.
+- `./gradlew speedTest` measures changes per second and delay on your computer. It needs Docker too, and takes a few minutes. Close other heavy apps first.
 
 To wipe everything and start again: `docker compose down -v && rm -rf data`.
 
@@ -55,5 +56,5 @@ To wipe everything and start again: `docker compose down -v && rm -rf data`.
 1. Postgres writes every change to its change log (the write-ahead log, or WAL) before saving it.
 2. Debezium follows that log and sends each change to a Kafka topic, one topic per table.
 3. `SyncService` reads the messages, and `ChangeEvent` turns each one into a Java object.
-4. `ApplyLogic` decides whether to insert, update, delete or skip.
-5. `AnalyticsCopy` makes that change in DuckDB and remembers its position. Only then does `SyncService` save its place in Kafka.
+4. `ApplyLogic` decides whether each change is an insert, update, delete or skip.
+5. `AnalyticsCopy` saves up to 500 changes to DuckDB in one transaction, with their positions. Only then does `SyncService` save its place in Kafka.

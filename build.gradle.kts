@@ -38,22 +38,25 @@ tasks.withType<Test>().configureEach {
 
 // The quick tests. No Docker needed.
 tasks.test {
-    useJUnitPlatform { excludeTags("crash") }
+    useJUnitPlatform { excludeTags("crash", "speed") }
 }
 
 val buildConnectImage = tasks.register<Exec>("buildConnectImage") {
-    description = "Builds the Debezium image, so the crash test uses the same one as compose.yaml."
+    description = "Builds the Debezium image, so the Docker tests use the same one as compose.yaml."
     commandLine("docker", "compose", "build", "--quiet", "connect")
 }
 
-// Starts its own Postgres, Kafka and Debezium in Docker, so it takes longer.
-tasks.register<Test>("crashTest") {
-    description = "Kills Tailcopy mid-run and checks that the copy still matches Postgres."
+// These two start their own Postgres, Kafka and Debezium in Docker, so they take longer.
+fun dockerTest(name: String, tag: String, about: String) = tasks.register<Test>(name) {
+    description = about
     group = "verification"
     dependsOn(buildConnectImage)
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
-    useJUnitPlatform { includeTags("crash") }
+    useJUnitPlatform { includeTags(tag) }
     testLogging { showStandardStreams = true }
-    outputs.upToDateWhen { false } // Always run it: the crashes land in different places each time.
+    outputs.upToDateWhen { false } // Always run it, even if no code changed.
 }
+
+dockerTest("crashTest", "crash", "Kills Tailcopy mid-run and checks that the copy still matches Postgres.")
+dockerTest("speedTest", "speed", "Measures changes per second and delay on this computer.")
